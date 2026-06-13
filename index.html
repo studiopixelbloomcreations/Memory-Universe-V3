@@ -1,0 +1,2168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Memory Universe</title>
+
+<!-- ES Module Shims polyfill for import maps -->
+<script async src="https://ga.jspm.io/npm:es-module-shims@1.10.0/dist/es-module-shims.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<!-- GSAP -->
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.4/dist/gsap.min.js"></script>
+<!-- idb -->
+<script src="https://cdn.jsdelivr.net/npm/idb@8.0.2/build/umd.js"></script>
+<!-- Google Fonts -->
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --bg-base: #07070f;
+  --bg-surface: #0f0f1a;
+  --bg-card: rgba(255,255,255,0.04);
+  --border: rgba(255,255,255,0.08);
+  --accent-purple: #c084fc;
+  --accent-gold: #fbbf24;
+  --text-primary: #e2e8f0;
+  --text-muted: rgba(255,255,255,0.45);
+  --glow-purple: 0 0 20px rgba(192,132,252,0.25);
+  --radius-card: 16px;
+  --radius-input: 10px;
+}
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+html, body { width:100%; height:100%; overflow:hidden; background: var(--bg-base); color: var(--text-primary); font-family: 'Inter', sans-serif; }
+button { cursor:pointer; border:none; background:none; color:inherit; font-family:inherit; }
+input, textarea, select { font-family:inherit; color:inherit; }
+::-webkit-scrollbar { width:6px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.1); border-radius:3px; }
+
+/* Mode transition overlay */
+#mode-overlay {
+  position:fixed; inset:0; background:#000; z-index:10000;
+  pointer-events:none; opacity:0; transition:opacity 0.6s ease;
+}
+#mode-overlay.active { opacity:1; pointer-events:all; }
+
+/* Viewer canvas container */
+#viewer-container {
+  position:fixed; inset:0; z-index:1; display:none;
+}
+#viewer-container canvas { display:block; width:100%; height:100%; }
+
+/* Caption overlay */
+#caption-overlay {
+  position:fixed; bottom:60px; left:50%; transform:translateX(-50%) translateY(24px);
+  z-index:5; pointer-events:none; text-align:center;
+  background: rgba(10,5,20,0.65);
+  backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 20px; padding: 22px 36px;
+  box-shadow: 0 8px 40px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.08);
+  opacity:0; max-width:600px;
+}
+#caption-overlay .caption-title {
+  font-family:'Playfair Display',serif; font-size:30px; color:#fff;
+  letter-spacing:3px; margin-bottom:8px; overflow:hidden;
+}
+#caption-overlay .caption-title span { display:inline-block; }
+#caption-overlay .caption-body {
+  font-family:'Inter',sans-serif; font-weight:300; font-size:16px;
+  color:rgba(255,255,255,0.72); line-height:1.65; opacity:0;
+}
+
+/* Celebration text overlay */
+#celebration-overlay {
+  position:fixed; inset:0; z-index:6; pointer-events:none;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:20px;
+}
+#celebration-overlay .cel-text { opacity:0; transform:translateY(35px); }
+#cel-primary {
+  font-family:'Playfair Display',serif; font-style:italic; font-size:72px;
+  color:#fff; letter-spacing:6px;
+  text-shadow: 0 0 40px rgba(192,132,252,0.8), 0 0 80px rgba(192,132,252,0.3);
+}
+#cel-secondary {
+  font-family:'Inter',sans-serif; font-weight:300; font-size:38px;
+  color:#fbbf24; letter-spacing:16px;
+}
+#cel-tertiary {
+  font-family:'Inter',sans-serif; font-weight:300; font-style:italic;
+  font-size:22px; color:rgba(255,255,255,0.65);
+}
+
+/* Studio button in viewer */
+#studio-btn {
+  position:fixed; bottom:20px; left:20px; z-index:8;
+  background:rgba(255,255,255,0.06); backdrop-filter:blur(16px);
+  -webkit-backdrop-filter:blur(16px);
+  border:1px solid rgba(255,255,255,0.1); border-radius:12px;
+  padding:10px 18px; font-size:13px; font-weight:500;
+  color:rgba(255,255,255,0.6); cursor:pointer;
+  transition:all 0.18s cubic-bezier(0.4,0,0.2,1);
+}
+#studio-btn:hover { background:rgba(255,255,255,0.1); color:#fff; box-shadow:var(--glow-purple); }
+
+/* Demo banner */
+#demo-banner {
+  position:fixed; top:0; left:0; right:0; z-index:9;
+  background:rgba(192,132,252,0.12); backdrop-filter:blur(12px);
+  padding:10px 20px; text-align:center; font-size:14px;
+  color:rgba(255,255,255,0.8); display:none;
+}
+#demo-banner button {
+  color:var(--accent-purple); text-decoration:underline; margin-left:8px;
+  font-weight:500;
+}
+
+/* Toast notifications */
+#toast-container {
+  position:fixed; bottom:20px; right:20px; z-index:9999;
+  display:flex; flex-direction:column-reverse; gap:10px; max-width:360px;
+}
+.toast {
+  background:rgba(10,5,20,0.75); backdrop-filter:blur(20px);
+  border:1px solid rgba(255,255,255,0.1); border-radius:14px;
+  padding:14px 20px; font-size:14px; color:#e2e8f0;
+  box-shadow:0 8px 32px rgba(0,0,0,0.4); position:relative; overflow:hidden;
+  animation: toastIn 0.3s ease-out;
+}
+.toast.success { border-color:rgba(74,222,128,0.3); box-shadow:0 0 20px rgba(74,222,128,0.1); }
+.toast.error { border-color:rgba(248,113,113,0.3); box-shadow:0 0 20px rgba(248,113,113,0.1); }
+.toast.info { border-color:rgba(192,132,252,0.3); box-shadow:0 0 20px rgba(192,132,252,0.1); }
+.toast-close { position:absolute; top:8px; right:12px; font-size:16px; opacity:0.5; cursor:pointer; background:none; border:none; color:inherit; }
+.toast-progress { position:absolute; bottom:0; left:0; height:3px; background:var(--accent-purple); animation: toastProgress 4s linear forwards; }
+@keyframes toastIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+@keyframes toastProgress { from { width:100%; } to { width:0; } }
+
+/* ============= CONTROL STUDIO ============= */
+#studio-container {
+  position:fixed; inset:0; z-index:10; display:none;
+  background:var(--bg-base); overflow:hidden;
+}
+.studio-header {
+  height:56px; display:flex; align-items:center; justify-content:space-between;
+  padding:0 24px; border-bottom:1px solid var(--border);
+  background:rgba(7,7,15,0.9); backdrop-filter:blur(12px);
+}
+.studio-header h1 { font-family:'Playfair Display',serif; font-size:20px; letter-spacing:2px; }
+.studio-header h1 span { color:var(--accent-purple); }
+.launch-btn {
+  background:linear-gradient(135deg,#7c3aed 0%,#a855f7 50%,#db2777 100%);
+  padding:10px 24px; border-radius:14px; font-weight:600; font-size:14px;
+  letter-spacing:1px; color:#fff;
+  box-shadow:0 4px 24px rgba(168,85,247,0.4);
+  transition:all 0.18s cubic-bezier(0.4,0,0.2,1);
+}
+.launch-btn:hover { transform:scale(1.025); box-shadow:0 6px 32px rgba(168,85,247,0.6); }
+.launch-btn:active { transform:scale(0.97); }
+
+.studio-body { display:flex; height:calc(100% - 56px); }
+
+/* Sidebar */
+.studio-sidebar {
+  width:260px; min-width:260px; border-right:1px solid var(--border);
+  padding:20px 16px; display:flex; flex-direction:column; gap:8px;
+  background:var(--bg-surface); overflow-y:auto;
+}
+.sidebar-btn {
+  display:flex; align-items:center; gap:10px; padding:12px 16px;
+  border-radius:var(--radius-input); font-size:14px; font-weight:500;
+  color:var(--text-muted); transition:all 0.18s cubic-bezier(0.4,0,0.2,1);
+  width:100%; text-align:left;
+}
+.sidebar-btn:hover { background:rgba(255,255,255,0.04); color:var(--text-primary); }
+.sidebar-btn.active { background:rgba(192,132,252,0.1); color:var(--accent-purple); }
+.sidebar-btn .icon { font-size:18px; width:24px; text-align:center; }
+
+/* Main workspace */
+.studio-main { flex:1; overflow-y:auto; padding:24px; display:flex; flex-direction:column; gap:24px; }
+
+/* Timeline bar */
+.timeline-bar {
+  background:#0a0a14; border-radius:var(--radius-card); padding:16px 20px;
+  border:1px solid var(--border);
+}
+.timeline-track {
+  display:flex; height:36px; border-radius:8px; overflow:hidden; gap:2px;
+  margin-bottom:12px;
+}
+.timeline-segment {
+  height:100%; min-width:20px; border-radius:4px; cursor:pointer;
+  transition:all 0.18s cubic-bezier(0.4,0,0.2,1); position:relative;
+}
+.timeline-segment:hover { transform:scaleY(1.3); filter:brightness(1.3); }
+.timeline-controls {
+  display:flex; align-items:center; gap:12px; font-size:13px;
+  font-family:'JetBrains Mono',monospace; color:var(--text-muted);
+}
+.timeline-controls button { font-size:16px; padding:4px 8px; border-radius:6px; transition:all 0.15s ease; }
+.timeline-controls button:hover { background:rgba(255,255,255,0.06); color:#fff; }
+
+/* Upload zone */
+.upload-zone {
+  border:2px dashed rgba(192,132,252,0.35); border-radius:var(--radius-card);
+  padding:48px 24px; text-align:center; cursor:pointer;
+  transition:all 0.18s cubic-bezier(0.4,0,0.2,1);
+  background:rgba(192,132,252,0.02);
+}
+.upload-zone:hover, .upload-zone.dragover {
+  border-color:var(--accent-purple); background:rgba(192,132,252,0.06);
+  box-shadow:0 0 30px rgba(192,132,252,0.1);
+}
+.upload-zone .icon { font-size:48px; margin-bottom:12px; }
+.upload-zone h3 { font-size:18px; font-weight:500; margin-bottom:6px; }
+.upload-zone p { font-size:13px; color:var(--text-muted); }
+.upload-zone input { display:none; }
+.upload-errors { margin-top:8px; font-size:12px; color:#f87171; }
+
+/* Photo grid */
+.photo-grid {
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr));
+  gap:20px;
+}
+
+/* Photo card */
+.photo-card {
+  background:var(--bg-card); border:1px solid var(--border);
+  border-radius:var(--radius-card); padding:16px;
+  transition:all 0.18s cubic-bezier(0.4,0,0.2,1);
+  position:relative;
+}
+.photo-card:hover { border-color:rgba(255,255,255,0.12); box-shadow:0 4px 20px rgba(0,0,0,0.3); }
+.photo-card.dragging { opacity:0.5; transform:scale(0.95); }
+.photo-card .card-header {
+  display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;
+}
+.photo-card .drag-handle { cursor:grab; font-size:18px; color:var(--text-muted); padding:4px; }
+.photo-card .drag-handle:active { cursor:grabbing; }
+.photo-card .delete-btn { font-size:16px; color:var(--text-muted); transition:all 0.15s; padding:4px 8px; border-radius:6px; }
+.photo-card .delete-btn:hover { color:#f87171; background:rgba(248,113,113,0.1); }
+.photo-card .card-thumb {
+  width:100%; aspect-ratio:16/10; border-radius:10px; overflow:hidden; margin-bottom:14px;
+  background:#111;
+}
+.photo-card .card-thumb img { width:100%; height:100%; object-fit:cover; }
+.photo-card .field-group { margin-bottom:12px; }
+.photo-card .field-group label {
+  display:block; font-size:11px; font-weight:600; text-transform:uppercase;
+  letter-spacing:1px; color:var(--text-muted); margin-bottom:6px;
+}
+.photo-card input[type="text"], .photo-card textarea {
+  width:100%; background:rgba(255,255,255,0.04); border:1px solid var(--border);
+  border-radius:var(--radius-input); padding:10px 14px; font-size:14px;
+  color:var(--text-primary); outline:none;
+  transition:all 0.18s cubic-bezier(0.4,0,0.2,1); resize:none;
+}
+.photo-card input[type="text"]:focus, .photo-card textarea:focus {
+  border-color:var(--accent-purple); box-shadow:0 0 0 3px rgba(192,132,252,0.18);
+}
+.photo-card .duration-row {
+  display:flex; align-items:center; gap:12px; margin-bottom:12px;
+}
+.photo-card .duration-row label { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:1px; color:var(--text-muted); white-space:nowrap; }
+.photo-card .duration-row input[type="range"] {
+  flex:1; -webkit-appearance:none; height:4px; border-radius:2px;
+  background:rgba(255,255,255,0.1); outline:none;
+}
+.photo-card .duration-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance:none; width:16px; height:16px; border-radius:50%;
+  background:var(--accent-purple); cursor:pointer; box-shadow:0 0 8px rgba(192,132,252,0.4);
+}
+.photo-card .duration-row .dur-val {
+  font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--accent-gold); min-width:28px; text-align:right;
+}
+.photo-card .preview-btn {
+  width:100%; padding:10px; border-radius:var(--radius-input); font-size:13px;
+  font-weight:500; color:var(--accent-purple); border:1px solid rgba(192,132,252,0.2);
+  transition:all 0.18s cubic-bezier(0.4,0,0.2,1);
+}
+.photo-card .preview-btn:hover { background:rgba(192,132,252,0.08); }
+
+/* Settings panel */
+.settings-panel {
+  position:absolute; top:0; left:0; bottom:0; width:320px;
+  background:var(--bg-surface); border-right:1px solid var(--border);
+  z-index:20; transform:translateX(-100%); transition:transform 0.3s ease;
+  overflow-y:auto; padding:24px 20px;
+}
+.settings-panel.open { transform:translateX(0); }
+.settings-panel h2 { font-size:16px; font-weight:600; margin-bottom:20px; display:flex; align-items:center; gap:8px; }
+.settings-panel h2 button { font-size:20px; opacity:0.5; }
+.settings-panel h2 button:hover { opacity:1; }
+.setting-group { margin-bottom:20px; }
+.setting-group h3 {
+  font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:1.5px;
+  color:var(--text-muted); margin-bottom:12px; padding-bottom:8px; border-bottom:1px solid var(--border);
+}
+.setting-row {
+  display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;
+}
+.setting-row label { font-size:13px; color:var(--text-primary); }
+.setting-row input[type="range"] {
+  width:120px; -webkit-appearance:none; height:4px; border-radius:2px;
+  background:rgba(255,255,255,0.1);
+}
+.setting-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance:none; width:14px; height:14px; border-radius:50%;
+  background:var(--accent-purple); cursor:pointer;
+}
+.setting-row input[type="color"] {
+  width:36px; height:28px; border:1px solid var(--border); border-radius:6px;
+  background:transparent; cursor:pointer; padding:2px;
+}
+.setting-row .val { font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--text-muted); min-width:36px; text-align:right; }
+
+/* Toggle switch */
+.toggle { position:relative; width:44px; height:24px; cursor:pointer; }
+.toggle input { display:none; }
+.toggle .slider {
+  position:absolute; inset:0; background:rgba(255,255,255,0.1); border-radius:12px;
+  transition:all 0.2s;
+}
+.toggle .slider::before {
+  content:''; position:absolute; width:18px; height:18px; border-radius:50%;
+  background:#fff; top:3px; left:3px; transition:all 0.2s;
+}
+.toggle input:checked + .slider { background:var(--accent-purple); }
+.toggle input:checked + .slider::before { transform:translateX(20px); }
+
+/* Segmented control */
+.segmented { display:flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; }
+.segmented button {
+  padding:6px 14px; font-size:12px; font-weight:500; color:var(--text-muted);
+  border-right:1px solid var(--border); transition:all 0.15s;
+}
+.segmented button:last-child { border-right:none; }
+.segmented button.active { background:rgba(192,132,252,0.15); color:var(--accent-purple); }
+.segmented button:hover:not(.active) { background:rgba(255,255,255,0.04); }
+
+/* Audio panel */
+.audio-panel { padding:16px 0; }
+.audio-upload {
+  border:2px dashed rgba(192,132,252,0.25); border-radius:var(--radius-card);
+  padding:24px; text-align:center; cursor:pointer; margin-bottom:16px;
+  transition:all 0.18s;
+}
+.audio-upload:hover { border-color:var(--accent-purple); }
+.waveform-canvas { width:100%; height:48px; border-radius:8px; background:rgba(255,255,255,0.02); margin-bottom:12px; }
+
+/* Saved badge */
+.saved-badge {
+  position:fixed; bottom:20px; left:50%; transform:translateX(-50%);
+  background:rgba(74,222,128,0.15); color:#4ade80; padding:6px 16px;
+  border-radius:20px; font-size:13px; font-weight:500; z-index:100;
+  opacity:0; transition:opacity 0.3s; pointer-events:none;
+}
+.saved-badge.show { opacity:1; }
+
+/* WebGL fallback */
+#webgl-fallback {
+  position:fixed; inset:0; z-index:99999; background:var(--bg-base);
+  display:none; align-items:center; justify-content:center; flex-direction:column;
+  text-align:center; padding:40px;
+}
+#webgl-fallback h1 { font-family:'Playfair Display',serif; font-size:36px; margin-bottom:16px; }
+#webgl-fallback p { color:var(--text-muted); font-size:16px; max-width:500px; }
+
+/* Empty viewer state */
+#empty-viewer {
+  position:fixed; inset:0; z-index:4; display:none;
+  align-items:center; justify-content:center; flex-direction:column; gap:16px;
+}
+#empty-viewer p { font-size:18px; color:var(--text-muted); }
+#empty-viewer button {
+  padding:12px 28px; border-radius:14px; font-weight:600; font-size:14px;
+  background:rgba(192,132,252,0.15); color:var(--accent-purple);
+  border:1px solid rgba(192,132,252,0.3);
+  transition:all 0.18s cubic-bezier(0.4,0,0.2,1);
+}
+#empty-viewer button:hover { background:rgba(192,132,252,0.25); box-shadow:var(--glow-purple); }
+
+/* Responsive */
+@media (max-width:767px) {
+  .studio-sidebar { width:56px; min-width:56px; padding:12px 8px; }
+  .sidebar-btn span:not(.icon) { display:none; }
+  .sidebar-btn { justify-content:center; padding:12px; }
+  .photo-grid { grid-template-columns:1fr; }
+  #cel-primary { font-size:44px; letter-spacing:3px; }
+  #cel-secondary { font-size:24px; letter-spacing:8px; }
+  #cel-tertiary { font-size:16px; }
+  #caption-overlay { bottom:30px; padding:16px 24px; max-width:90vw; }
+  #caption-overlay .caption-title { font-size:22px; }
+}
+@media (min-width:768px) and (max-width:1279px) {
+  .photo-grid { grid-template-columns:repeat(2,1fr); }
+  .studio-sidebar { width:56px; min-width:56px; padding:12px 8px; }
+  .sidebar-btn span:not(.icon) { display:none; }
+  .sidebar-btn { justify-content:center; padding:12px; }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion:reduce) {
+  *, *::before, *::after { animation-duration:0.01ms !important; transition-duration:0.01ms !important; }
+}
+
+/* Shimmer loading */
+@keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+.loading-skeleton {
+  background:linear-gradient(90deg,#111118 25%,#1a1a28 50%,#111118 75%);
+  background-size:200% 100%; animation:shimmer 1.5s ease infinite;
+  border-radius:var(--radius-input);
+}
+</style>
+</head>
+<body>
+
+<div id="mode-overlay"></div>
+<div id="viewer-container"></div>
+<div id="caption-overlay">
+  <div class="caption-title"></div>
+  <div class="caption-body"></div>
+</div>
+<div id="celebration-overlay">
+  <div class="cel-text" id="cel-primary">Congratulations Dad</div>
+  <div class="cel-text" id="cel-secondary">From IP to ASP</div>
+  <div class="cel-text" id="cel-tertiary">With love and pride — your family</div>
+</div>
+<button id="studio-btn" style="display:none" onclick="MemoryUniverse.App.switchMode('STUDIO')">⚙ Studio</button>
+<div id="demo-banner">📸 This is a demo — <button onclick="MemoryUniverse.App.switchMode('STUDIO')">open Studio to add your real memories</button></div>
+<div id="empty-viewer">
+  <p>Open the Studio to add your memories</p>
+  <button onclick="MemoryUniverse.App.switchMode('STUDIO')">Open Studio</button>
+</div>
+<div id="toast-container"></div>
+<div class="saved-badge" id="saved-badge">Saved ✓</div>
+
+<!-- Control Studio -->
+<div id="studio-container">
+  <div class="studio-header">
+    <h1>🌌 <span>Memory</span> Universe Studio</h1>
+    <button class="launch-btn" onclick="MemoryUniverse.App.switchMode('VIEWER')">▶ LAUNCH EXPERIENCE</button>
+  </div>
+  <div class="studio-body">
+    <div class="studio-sidebar">
+      <button class="sidebar-btn" onclick="document.getElementById('photo-input').click()">
+        <span class="icon">＋</span><span>Add Photos</span>
+      </button>
+      <button class="sidebar-btn" id="settings-btn" onclick="MemoryUniverse.Studio.toggleSettings()">
+        <span class="icon">⚙</span><span>Settings</span>
+      </button>
+      <button class="sidebar-btn" id="audio-btn" onclick="MemoryUniverse.Studio.toggleAudio()">
+        <span class="icon">♪</span><span>Audio</span>
+      </button>
+      <div style="flex:1"></div>
+      <button class="sidebar-btn" onclick="MemoryUniverse.App.switchMode('VIEWER')">
+        <span class="icon">▶</span><span>Launch</span>
+      </button>
+    </div>
+    <div class="studio-main" id="studio-main">
+      <!-- Settings panel (slides over sidebar) -->
+      <div class="settings-panel" id="settings-panel">
+        <h2><button onclick="MemoryUniverse.Studio.toggleSettings()">←</button> Settings</h2>
+        <div class="setting-group">
+          <h3>Visual</h3>
+          <div class="setting-row">
+            <label>Bloom</label>
+            <input type="range" min="0" max="200" value="85" id="set-bloom" oninput="MemoryUniverse.Studio.updateSetting('bloomIntensity',this.value/100)">
+            <span class="val" id="val-bloom">0.85</span>
+          </div>
+          <div class="setting-row">
+            <label>Particles</label>
+            <div class="segmented" id="seg-particles">
+              <button onclick="MemoryUniverse.Studio.setParticleDensity('low')">Low</button>
+              <button class="active" onclick="MemoryUniverse.Studio.setParticleDensity('medium')">Med</button>
+              <button onclick="MemoryUniverse.Studio.setParticleDensity('high')">High</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <label>Film Grain</label>
+            <label class="toggle"><input type="checkbox" checked id="set-grain" onchange="MemoryUniverse.Studio.updateSetting('filmGrain',this.checked)"><span class="slider"></span></label>
+          </div>
+          <div class="setting-row">
+            <label>Frame Glow</label>
+            <input type="color" value="#c084fc" id="set-glow-color" onchange="MemoryUniverse.Studio.updateSetting('frameGlowColor',this.value)">
+          </div>
+          <div class="setting-row">
+            <label>Nebula A</label>
+            <input type="color" value="#1a0533" id="set-nebula-a" onchange="MemoryUniverse.Studio.updateSetting('nebulaColorA',this.value)">
+          </div>
+          <div class="setting-row">
+            <label>Nebula B</label>
+            <input type="color" value="#0a1a2e" id="set-nebula-b" onchange="MemoryUniverse.Studio.updateSetting('nebulaColorB',this.value)">
+          </div>
+        </div>
+        <div class="setting-group">
+          <h3>Celebration</h3>
+          <div class="field-group" style="margin-bottom:10px">
+            <label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:4px">Primary message</label>
+            <input type="text" value="Congratulations Dad" maxlength="60" style="width:100%;background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:var(--radius-input);padding:8px 12px;font-size:13px;color:var(--text-primary)" oninput="MemoryUniverse.Studio.updateSetting('celebrationPrimary',this.value)">
+          </div>
+          <div class="field-group" style="margin-bottom:10px">
+            <label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:4px">Secondary message</label>
+            <input type="text" value="From IP to ASP" maxlength="40" style="width:100%;background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:var(--radius-input);padding:8px 12px;font-size:13px;color:var(--text-primary)" oninput="MemoryUniverse.Studio.updateSetting('celebrationSecondary',this.value)">
+          </div>
+          <div class="field-group" style="margin-bottom:10px">
+            <label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:4px">Tertiary message</label>
+            <input type="text" value="With love and pride — your family" maxlength="80" style="width:100%;background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:var(--radius-input);padding:8px 12px;font-size:13px;color:var(--text-primary)" oninput="MemoryUniverse.Studio.updateSetting('celebrationTertiary',this.value)">
+          </div>
+          <div class="setting-row">
+            <label>Hold (s)</label>
+            <input type="range" min="10" max="25" value="15" id="set-cel-dur" oninput="MemoryUniverse.Studio.updateSetting('celebrationDuration',+this.value)">
+            <span class="val" id="val-cel-dur">15</span>
+          </div>
+          <div class="setting-row">
+            <label>Confetti</label>
+            <div class="segmented" id="seg-confetti">
+              <button class="active" onclick="MemoryUniverse.Studio.setConfetti('gold')">Gold</button>
+              <button onclick="MemoryUniverse.Studio.setConfetti('silver')">Silver</button>
+              <button onclick="MemoryUniverse.Studio.setConfetti('purple')">Purple</button>
+              <button onclick="MemoryUniverse.Studio.setConfetti('rose')">Rose</button>
+            </div>
+          </div>
+        </div>
+        <div class="setting-group">
+          <h3>Timing</h3>
+          <div class="setting-row">
+            <label>Default dur (s)</label>
+            <input type="range" min="10" max="30" value="15" id="set-default-dur" oninput="MemoryUniverse.Studio.updateSetting('defaultDuration',+this.value)">
+            <span class="val" id="val-default-dur">15</span>
+          </div>
+          <div class="setting-row">
+            <label>Overlap (s)</label>
+            <input type="range" min="0" max="30" value="15" step="1" id="set-overlap" oninput="MemoryUniverse.Studio.updateSetting('transitionOverlap',this.value/10)">
+            <span class="val" id="val-overlap">1.5</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Audio panel -->
+      <div class="settings-panel" id="audio-panel" style="width:300px">
+        <h2><button onclick="MemoryUniverse.Studio.toggleAudio()">←</button> Audio</h2>
+        <div class="audio-panel">
+          <div class="audio-upload" id="audio-drop" onclick="document.getElementById('audio-input').click()">
+            <p style="font-size:14px">🎵 Drop music or click to browse</p>
+            <p style="font-size:12px;color:var(--text-muted);margin-top:4px">MP3 · OGG · WAV</p>
+            <input type="file" id="audio-input" accept="audio/mp3,audio/ogg,audio/wav,audio/mpeg" style="display:none" onchange="MemoryUniverse.Studio.handleAudioUpload(this.files)">
+          </div>
+          <canvas class="waveform-canvas" id="waveform-canvas"></canvas>
+          <div class="setting-row">
+            <label>Volume</label>
+            <input type="range" min="0" max="100" value="70" id="set-volume" oninput="MemoryUniverse.Studio.updateSetting('audioVolume',this.value/100)">
+            <span class="val" id="val-volume">70%</span>
+          </div>
+          <div class="setting-row">
+            <label>Transition sounds</label>
+            <label class="toggle"><input type="checkbox" checked id="set-trans-snd" onchange="MemoryUniverse.Studio.updateSetting('transitionSounds',this.checked)"><span class="slider"></span></label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Timeline -->
+      <div class="timeline-bar">
+        <div class="timeline-track" id="timeline-track"></div>
+        <div class="timeline-controls">
+          <button onclick="MemoryUniverse.Studio.previewAll()">▶</button>
+          <button onclick="MemoryUniverse.Studio.stopPreview()">⏸</button>
+          <span id="total-duration">⏱ 0m 0s total</span>
+        </div>
+      </div>
+
+      <!-- Upload zone -->
+      <div class="upload-zone" id="upload-zone">
+        <div class="icon">☁️</div>
+        <h3>Drop your memories here</h3>
+        <p>or click to browse</p>
+        <p style="margin-top:8px">JPG · PNG · WEBP — up to 10MB each</p>
+        <input type="file" id="photo-input" accept="image/jpeg,image/png,image/webp" multiple>
+        <div class="upload-errors" id="upload-errors"></div>
+      </div>
+
+      <!-- Photo grid -->
+      <div class="photo-grid" id="photo-grid"></div>
+    </div>
+  </div>
+</div>
+
+<!-- WebGL fallback -->
+<div id="webgl-fallback">
+  <h1>Memory Universe</h1>
+  <p>For the cinematic experience, please open in Chrome or Firefox. WebGL2 is required.</p>
+</div>
+
+<script>
+// ============================================================
+// MEMORY UNIVERSE — Application
+// ============================================================
+const MemoryUniverse = {};
+
+// ============ EVENT BUS ============
+MemoryUniverse.Bus = {
+  _events: {},
+  on(event, fn) { (this._events[event] = this._events[event] || []).push(fn); },
+  off(event, fn) { if(this._events[event]) this._events[event] = this._events[event].filter(f=>f!==fn); },
+  emit(event, ...args) { (this._events[event]||[]).forEach(fn => fn(...args)); }
+};
+
+// ============ TOAST SYSTEM ============
+MemoryUniverse.Toast = {
+  show(msg, type='info') {
+    const c = document.getElementById('toast-container');
+    const t = document.createElement('div');
+    t.className = `toast ${type}`;
+    t.innerHTML = `${msg}<button class="toast-close" onclick="this.parentElement.remove()">×</button><div class="toast-progress" style="background:${type==='success'?'#4ade80':type==='error'?'#f87171':'#c084fc'}"></div>`;
+    c.appendChild(t);
+    if(c.children.length > 3) c.firstChild.remove();
+    setTimeout(() => { if(t.parentElement) t.remove(); }, 4000);
+  }
+};
+
+// ============ UTILITIES ============
+MemoryUniverse.Utils = {
+  uuid() {
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+      const r = Math.random()*16|0; return (c==='x'?r:(r&0x3|0x8)).toString(16);
+    });
+  },
+  rand(min, max) { return Math.random()*(max-min)+min; },
+  randInt(min, max) { return Math.floor(this.rand(min, max+1)); },
+  clamp(v, min, max) { return Math.max(min, Math.min(max, v)); },
+  lerp(a, b, t) { return a + (b-a)*t; },
+  hexToRgb(hex) {
+    const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
+    return {r,g,b};
+  },
+  debounce(fn, ms) {
+    let t; return (...args) => { clearTimeout(t); t = setTimeout(()=>fn(...args), ms); };
+  },
+  async getDominantColor(blob) {
+    const img = new Image();
+    const url = URL.createObjectURL(blob);
+    await new Promise((res,rej) => { img.onload=res; img.onerror=rej; img.src=url; });
+    const c = document.createElement('canvas'); c.width=64; c.height=64;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img,0,0,64,64);
+    URL.revokeObjectURL(url);
+    const data = ctx.getImageData(0,0,64,64).data;
+    let r=0,g=0,b=0,count=0;
+    for(let i=0;i<data.length;i+=16){ r+=data[i]; g+=data[i+1]; b+=data[i+2]; count++; }
+    r=Math.round(r/count); g=Math.round(g/count); b=Math.round(b/count);
+    return '#'+[r,g,b].map(x=>x.toString(16).padStart(2,'0')).join('');
+  },
+  async resizeImage(blob, maxSize=1920, quality=0.92) {
+    const img = new Image();
+    const url = URL.createObjectURL(blob);
+    await new Promise((res,rej) => { img.onload=res; img.onerror=rej; img.src=url; });
+    URL.revokeObjectURL(url);
+    let w=img.width, h=img.height;
+    if(Math.max(w,h)>maxSize) {
+      const s=maxSize/Math.max(w,h); w=Math.round(w*s); h=Math.round(h*s);
+    }
+    const c = document.createElement('canvas'); c.width=w; c.height=h;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img,0,0,w,h);
+    return new Promise(res => c.toBlob(res, 'image/jpeg', quality));
+  }
+};
+
+// ============ STORAGE ENGINE ============
+MemoryUniverse.Storage = {
+  db: null,
+  async init() {
+    try {
+      this.db = await idb.openDB('memory-universe-v1', 1, {
+        upgrade(db) {
+          if(!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', {keyPath:'id'});
+          if(!db.objectStoreNames.contains('config')) db.createObjectStore('config', {keyPath:'key'});
+          if(!db.objectStoreNames.contains('audio')) db.createObjectStore('audio', {keyPath:'id'});
+        }
+      });
+      MemoryUniverse.Bus.emit('storage:ready');
+    } catch(e) {
+      console.warn('IndexedDB unavailable:', e);
+      MemoryUniverse.Toast.show('Storage unavailable — your work won\'t be saved.', 'error');
+      this._memOnly = true;
+      this._memPhotos = []; this._memConfig = {}; this._memAudio = null;
+    }
+  },
+  // Photos
+  async getPhotos() {
+    if(this._memOnly) return [...this._memPhotos].sort((a,b)=>a.order-b.order);
+    const all = await this.db.getAll('photos');
+    return all.sort((a,b) => a.order - b.order);
+  },
+  async savePhoto(photo) {
+    if(this._memOnly) { const i=this._memPhotos.findIndex(p=>p.id===photo.id); if(i>=0) this._memPhotos[i]=photo; else this._memPhotos.push(photo); return; }
+    await this.db.put('photos', photo);
+  },
+  async deletePhoto(id) {
+    if(this._memOnly) { this._memPhotos=this._memPhotos.filter(p=>p.id!==id); return; }
+    await this.db.delete('photos', id);
+  },
+  async getPhotoCount() {
+    if(this._memOnly) return this._memPhotos.length;
+    return await this.db.count('photos');
+  },
+  // Config
+  async getConfig() {
+    if(this._memOnly) return {...this._defaultConfig(), ...this._memConfig};
+    const cfg = await this.db.get('config', 'global');
+    return {...this._defaultConfig(), ...(cfg||{})};
+  },
+  async saveConfig(cfg) {
+    if(this._memOnly) { this._memConfig=cfg; return; }
+    await this.db.put('config', {...cfg, key:'global'});
+  },
+  _defaultConfig() {
+    return {
+      bloomIntensity:0.85, particleDensity:'medium', filmGrain:true, depthOfField:true,
+      frameGlowColor:'#c084fc', nebulaColorA:'#1a0533', nebulaColorB:'#0a1a2e',
+      audioEnabled:false, audioVolume:0.70, transitionSounds:true,
+      celebrationPrimary:'Congratulations Dad', celebrationSecondary:'From IP to ASP',
+      celebrationTertiary:'With love and pride — your family',
+      celebrationDuration:15, confettiTheme:'gold',
+      defaultDuration:15, transitionOverlap:1.5
+    };
+  },
+  // Audio
+  async getAudio() {
+    if(this._memOnly) return this._memAudio;
+    return await this.db.get('audio', 'background-music');
+  },
+  async saveAudio(audioData) {
+    if(this._memOnly) { this._memAudio=audioData; return; }
+    await this.db.put('audio', {...audioData, id:'background-music'});
+  }
+};
+
+// ============ SCENE ENGINE ============
+MemoryUniverse.Scene = {
+  scene: null, camera: null, renderer: null, composer: null,
+  bloomPass: null, filmPass: null, vignettePass: null,
+  lights: {}, skybox: null, clock: null, animating: false,
+  _idleTime: 0, _spotTarget: null,
+
+  init(container, config) {
+    this.clock = new THREE.Clock();
+    this._spotTarget = new THREE.Vector3();
+    this.config = config;
+    this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.FogExp2(0x050810, 0.012);
+
+    // Camera
+    const aspect = window.innerWidth / window.innerHeight;
+    this.camera = new THREE.PerspectiveCamera(65, aspect, 0.1, 1000);
+    this.camera.position.set(0, 0, 20);
+
+    // Renderer
+    this.renderer = new THREE.WebGLRenderer({ antialias:true, alpha:false, powerPreference:'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.setClearColor(0x020408);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.2;
+    if(this.renderer.outputColorSpace !== undefined) this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(this.renderer.domElement);
+    this.renderer.domElement.setAttribute('aria-hidden','true');
+    this.renderer.domElement.setAttribute('role','presentation');
+
+    this._createSkybox();
+    this._createLights();
+    this._createPostProcessing();
+
+    window.addEventListener('resize', this._onResize.bind(this));
+    this.animating = true;
+    this.renderer.setAnimationLoop(this._animate.bind(this));
+  },
+
+  _createSkybox() {
+    const geo = new THREE.SphereGeometry(200, 64, 64);
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      uniforms: {
+        uTime: {value:0},
+        uColorA: {value: new THREE.Color(this.config.nebulaColorA||'#1a0533')},
+        uColorB: {value: new THREE.Color(this.config.nebulaColorB||'#0a1a2e')}
+      },
+      vertexShader: `
+        varying vec3 vPos;
+        void main() {
+          vPos = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uColorA;
+        uniform vec3 uColorB;
+        varying vec3 vPos;
+        float hash(vec3 p){ return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); }
+        float noise(vec3 p){
+          vec3 i=floor(p); vec3 f=fract(p); f=f*f*(3.0-2.0*f);
+          return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+                     mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);
+        }
+        void main(){
+          vec3 base = vec3(0.008,0.016,0.031);
+          float nA = noise(vPos*0.008 + uTime*0.011) * 0.18;
+          float nB = noise(vPos*0.006 - uTime*0.009 + 50.0) * 0.15;
+          vec3 col = base + uColorA*nA + uColorB*nB;
+          gl_FragColor = vec4(col,1.0);
+        }
+      `
+    });
+    this.skybox = new THREE.Mesh(geo, mat);
+    this.scene.add(this.skybox);
+
+    // Starfield
+    const starGeo = new THREE.BufferGeometry();
+    const starPos = new Float32Array(1500*3);
+    for(let i=0;i<1500;i++){
+      const theta=Math.random()*Math.PI*2, phi=Math.acos(2*Math.random()-1), r=180+Math.random()*15;
+      starPos[i*3]=r*Math.sin(phi)*Math.cos(theta);
+      starPos[i*3+1]=r*Math.sin(phi)*Math.sin(theta);
+      starPos[i*3+2]=r*Math.cos(phi);
+    }
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos,3));
+    const starMat = new THREE.PointsMaterial({color:0xffffff, size:0.4, transparent:true, opacity:0.7});
+    this.scene.add(new THREE.Points(starGeo, starMat));
+  },
+
+  _createLights() {
+    this.lights.ambient = new THREE.AmbientLight(0x1a0a2e, 0.4);
+    this.scene.add(this.lights.ambient);
+
+    this.lights.pointA = new THREE.PointLight(0xc084fc, 2.2, 0, 2);
+    this.lights.pointA.position.set(0,8,6); this.lights.pointA.castShadow=true;
+    this.scene.add(this.lights.pointA);
+
+    this.lights.pointB = new THREE.PointLight(0x60a5fa, 1.4, 0, 2);
+    this.lights.pointB.position.set(-10,-4,4);
+    this.scene.add(this.lights.pointB);
+
+    this.lights.pointC = new THREE.PointLight(0xfbbf24, 0.9, 0, 2);
+    this.lights.pointC.position.set(8,10,-12);
+    this.scene.add(this.lights.pointC);
+
+    this.lights.spot = new THREE.SpotLight(0xffffff, 0, 60, Math.PI/6, 0.5, 2);
+    this.lights.spot.position.set(0,5,10); this.lights.spot.castShadow=true;
+    this.scene.add(this.lights.spot);
+    this.scene.add(this.lights.spot.target);
+  },
+
+  _createPostProcessing() {
+    this.composer = new THREE.EffectComposer(this.renderer);
+    this.composer.addPass(new THREE.RenderPass(this.scene, this.camera));
+    this.bloomPass = new THREE.UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      this.config.bloomIntensity||0.85, 0.45, 0.25
+    );
+    this.composer.addPass(this.bloomPass);
+    this.filmPass = new THREE.ShaderPass(THREE.FilmShader);
+    this.filmPass.uniforms['nIntensity'].value = 0.12;
+    this.filmPass.uniforms['sIntensity'].value = 0.0;
+    this.filmPass.uniforms['sCount'].value = 0;
+    this.composer.addPass(this.filmPass);
+    this.vignettePass = new THREE.ShaderPass(THREE.VignetteShader);
+    this.vignettePass.uniforms['offset'].value = 0.85;
+    this.vignettePass.uniforms['darkness'].value = 0.65;
+    this.composer.addPass(this.vignettePass);
+  },
+
+  _animate() {
+    if(!this.animating) return;
+    const dt = this.clock.getDelta();
+    const t = this.clock.getElapsedTime();
+    this._idleTime = t;
+
+    // Skybox time
+    if(this.skybox) this.skybox.material.uniforms.uTime.value = t;
+
+    // Light breathing
+    this.lights.pointA.intensity = 2.2 * (1 + 0.15*Math.sin(t*2*Math.PI/3.8));
+    this.lights.pointB.intensity = 1.4 * (1 + 0.15*Math.sin(t*2*Math.PI/5.2 + 1));
+    this.lights.pointC.intensity = 0.9 * (1 + 0.15*Math.sin(t*2*Math.PI/4.6 + 2));
+
+    // Camera idle drift
+    if(!this._cameraLocked) {
+      const cx = 0.25*Math.sin(t*2*Math.PI/7.2);
+      const cy = 0.25*Math.sin(t*2*Math.PI/9.8);
+      this.camera.position.x += (cx - this.camera.position.x)*0.035;
+      this.camera.position.y += (cy - this.camera.position.y)*0.035;
+    }
+
+    // Spotlight follow
+    if(this._spotTarget) this.lights.spot.target.position.lerp(this._spotTarget, 0.05);
+
+    // Bass reactivity for particles
+    const bass = MemoryUniverse.Audio.getBassLevel();
+    if(bass > 0) {
+      MemoryUniverse.Particles.setSpeedMultiplier(1.0 + bass * 0.5);
+      this.lights.ambient.intensity = 0.4 + bass * 0.2;
+    }
+
+    // Update particles & photo engine
+    MemoryUniverse.Bus.emit('scene:tick', {dt, t});
+
+    this.composer.render();
+  },
+
+  focusSpotOn(pos) { this._spotTarget.copy(pos); this.lights.spot.intensity = 4.0; },
+  fadeSpot(duration=1.5) { gsap.to(this.lights.spot, {intensity:0, duration}); },
+
+  _onResize() {
+    const w=window.innerWidth, h=window.innerHeight;
+    this.camera.aspect = w/h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w,h);
+    this.composer.setSize(w,h);
+  },
+
+  updateConfig(config) {
+    this.config = config;
+    if(this.bloomPass) this.bloomPass.strength = config.bloomIntensity||0.85;
+    if(this.filmPass) this.filmPass.enabled = config.filmGrain !== false;
+    if(this.skybox) {
+      this.skybox.material.uniforms.uColorA.value.set(config.nebulaColorA||'#1a0533');
+      this.skybox.material.uniforms.uColorB.value.set(config.nebulaColorB||'#0a1a2e');
+    }
+  },
+
+  destroy() {
+    this.animating = false;
+    this.renderer.setAnimationLoop(null);
+    this.renderer.dispose();
+    window.removeEventListener('resize', this._onResize.bind(this));
+    const container = document.getElementById('viewer-container');
+    while(container.firstChild) container.removeChild(container.firstChild);
+  }
+};
+
+// ============ PARTICLE SYSTEM ============
+MemoryUniverse.Particles = {
+  mesh: null, _count: 2000, _speedMult: 1.0,
+  _velocities: null, _phases: null, _speeds: null,
+
+  init(scene, config) {
+    const isMobile = window.innerWidth < 768;
+    const density = config.particleDensity || 'medium';
+    this._count = isMobile ? 800 : (density==='low'?800:density==='high'?3000:2000);
+
+    const geo = new THREE.BufferGeometry();
+    const positions = new Float32Array(this._count*3);
+    const colors = new Float32Array(this._count*3);
+    const sizes = new Float32Array(this._count);
+    this._velocities = new Float32Array(this._count*3);
+    this._phases = new Float32Array(this._count);
+    this._speeds = new Float32Array(this._count);
+
+    const palette = [
+      new THREE.Color('#c084fc'), new THREE.Color('#60a5fa'),
+      new THREE.Color('#fbbf24'), new THREE.Color('#a78bfa'), new THREE.Color('#ffffff')
+    ];
+
+    for(let i=0;i<this._count;i++){
+      const r=Math.random()*45, theta=Math.random()*Math.PI*2, phi=Math.acos(2*Math.random()-1);
+      positions[i*3]=r*Math.sin(phi)*Math.cos(theta);
+      positions[i*3+1]=r*Math.sin(phi)*Math.sin(theta);
+      positions[i*3+2]=r*Math.cos(phi);
+      const c = palette[Math.floor(Math.random()*palette.length)];
+      colors[i*3]=c.r; colors[i*3+1]=c.g; colors[i*3+2]=c.b;
+      sizes[i] = 0.04+Math.random()*0.06;
+      this._velocities[i*3]=(Math.random()-0.5)*0.004;
+      this._velocities[i*3+1]=(Math.random()-0.5)*0.004;
+      this._velocities[i*3+2]=(Math.random()-0.5)*0.004;
+      this._phases[i]=Math.random()*Math.PI*2;
+      this._speeds[i]=0.5+Math.random()*1.5;
+    }
+
+    geo.setAttribute('position', new THREE.BufferAttribute(positions,3));
+    geo.setAttribute('aColor', new THREE.BufferAttribute(colors,3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes,1));
+    geo.setAttribute('aPhase', new THREE.BufferAttribute(this._phases,1));
+    geo.setAttribute('aSpeed', new THREE.BufferAttribute(this._speeds,1));
+
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uTime:{value:0}, uPixelRatio:{value:Math.min(window.devicePixelRatio,2)} },
+      vertexShader:`
+        attribute vec3 aColor; attribute float aSize; attribute float aPhase; attribute float aSpeed;
+        uniform float uTime; uniform float uPixelRatio;
+        varying vec3 vColor; varying float vAlpha;
+        void main(){
+          vColor = aColor;
+          vAlpha = 0.2 + 0.55*(sin(uTime*aSpeed+aPhase)*0.5+0.5);
+          vec4 mv = modelViewMatrix * vec4(position,1.0);
+          gl_PointSize = aSize * uPixelRatio * (200.0 / -mv.z);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader:`
+        varying vec3 vColor; varying float vAlpha;
+        void main(){
+          float d = length(gl_PointCoord - 0.5);
+          if(d>0.5) discard;
+          float a = smoothstep(0.5,0.1,d)*vAlpha;
+          gl_FragColor = vec4(vColor,a);
+        }
+      `
+    });
+
+    this.mesh = new THREE.Points(geo, mat);
+    scene.add(this.mesh);
+    this._geo = geo;
+
+    MemoryUniverse.Bus.on('scene:tick', this._update.bind(this));
+  },
+
+  _update({dt, t}) {
+    if(!this.mesh) return;
+    this.mesh.material.uniforms.uTime.value = t;
+    const pos = this._geo.attributes.position.array;
+    const mult = this._speedMult;
+    for(let i=0;i<this._count;i++){
+      pos[i*3]   += this._velocities[i*3]*mult;
+      pos[i*3+1] += this._velocities[i*3+1]*mult;
+      pos[i*3+2] += this._velocities[i*3+2]*mult;
+      const r = Math.sqrt(pos[i*3]**2+pos[i*3+1]**2+pos[i*3+2]**2);
+      if(r>45){
+        const s=45/r;
+        pos[i*3]*=s; pos[i*3+1]*=s; pos[i*3+2]*=s;
+      }
+    }
+    this._geo.attributes.position.needsUpdate = true;
+  },
+
+  setSpeedMultiplier(m) { this._speedMult = m; },
+
+  destroy() {
+    if(this.mesh) { this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+    MemoryUniverse.Bus.off('scene:tick', this._update.bind(this));
+  }
+};
+
+// ============ PHOTO ENGINE ============
+MemoryUniverse.PhotoEngine = {
+  _pool: [],
+  _active: [],
+  _textureCache: new Map(),
+  _glowColor: '#c084fc',
+
+  init(config) {
+    this._glowColor = config.frameGlowColor || '#c084fc';
+  },
+
+  updateConfig(config) { this._glowColor = config.frameGlowColor||'#c084fc'; },
+
+  createPhotoGroup(photoData) {
+    const group = new THREE.Group();
+    group.userData = { photoId: photoData.id, data: photoData };
+
+    const url = URL.createObjectURL(photoData.blob);
+    group._blobUrl = url;
+
+    // A - Photo plane
+    const tex = new THREE.TextureLoader().load(url);
+    tex.colorSpace = THREE.SRGBColorSpace || '';
+    const photoMat = new THREE.MeshStandardMaterial({
+      map: tex, roughness:0.05, metalness:0.12, transparent:true, opacity:0
+    });
+    const photoMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.2,2.2), photoMat);
+    photoMesh.receiveShadow = true; photoMesh.castShadow = true;
+    photoMesh.name = 'photoPlane';
+    group.add(photoMesh);
+
+    // B - Glass frame
+    const frameMat = new THREE.MeshPhysicalMaterial({
+      color:0xffffff, opacity:0.07, transparent:true, roughness:0, metalness:0.15,
+      transmission:0.95, thickness:0.15, ior:1.52, reflectivity:0.6
+    });
+    const frame = new THREE.Mesh(new THREE.PlaneGeometry(3.7,2.7), frameMat);
+    frame.position.z = -0.01; frame.name='glassFrame';
+    group.add(frame);
+
+    // C - Frame edge glow strips
+    const glowMat = () => new THREE.MeshBasicMaterial({
+      color: new THREE.Color(this._glowColor), transparent:true, opacity:0.5,
+      blending:THREE.AdditiveBlending, depthWrite:false
+    });
+    const strips = [
+      {geo:new THREE.PlaneGeometry(3.7,0.05), pos:[0,1.35,0.005]},
+      {geo:new THREE.PlaneGeometry(3.7,0.05), pos:[0,-1.35,0.005]},
+      {geo:new THREE.PlaneGeometry(0.05,2.7), pos:[1.85,0,0.005]},
+      {geo:new THREE.PlaneGeometry(0.05,2.7), pos:[-1.85,0,0.005]}
+    ];
+    group._glowStrips = [];
+    strips.forEach(s => {
+      const m = new THREE.Mesh(s.geo, glowMat());
+      m.position.set(...s.pos); m.name='glowStrip';
+      group.add(m); group._glowStrips.push(m);
+    });
+
+    // D - Drop shadow
+    const shadowCanvas = document.createElement('canvas');
+    shadowCanvas.width=256; shadowCanvas.height=256;
+    const sctx = shadowCanvas.getContext('2d');
+    const grd = sctx.createRadialGradient(128,128,10,128,128,128);
+    grd.addColorStop(0,'rgba(255,255,255,0.6)'); grd.addColorStop(1,'rgba(255,255,255,0)');
+    sctx.fillStyle=grd; sctx.fillRect(0,0,256,256);
+    const shadowTex = new THREE.CanvasTexture(shadowCanvas);
+    const shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.2,3.0),
+      new THREE.MeshBasicMaterial({map:shadowTex, transparent:true, depthWrite:false, opacity:0.55})
+    );
+    shadow.position.set(0,-0.2,-0.05); shadow.name='dropShadow';
+    group.add(shadow);
+
+    // E - Reflection
+    const reflMat = new THREE.MeshBasicMaterial({
+      map:tex, transparent:true, opacity:0.18, depthWrite:false
+    });
+    const refl = new THREE.Mesh(new THREE.PlaneGeometry(3.2,2.2), reflMat);
+    refl.position.set(0,-1.3,0); refl.rotation.x=Math.PI; refl.name='reflection';
+    group.add(refl);
+
+    group._texture = tex;
+    group._photoMat = photoMat;
+    this._active.push(group);
+    return group;
+  },
+
+  animateGlowStrips(group, t) {
+    if(!group._glowStrips) return;
+    group._glowStrips.forEach((s,i) => {
+      s.material.opacity = 0.35 + 0.5*(Math.sin(t*2*Math.PI/2.4 + i)*0.5+0.5);
+    });
+  },
+
+  destroyPhotoGroup(group) {
+    group.traverse(child => {
+      if(child.geometry) child.geometry.dispose();
+      if(child.material) {
+        if(child.material.map) child.material.map.dispose();
+        child.material.dispose();
+      }
+    });
+    if(group.parent) group.parent.remove(group);
+    if(group._blobUrl) URL.revokeObjectURL(group._blobUrl);
+    const idx = this._active.indexOf(group);
+    if(idx>=0) this._active.splice(idx,1);
+  }
+};
+
+// ============ NARRATIVE ENGINE ============
+MemoryUniverse.Narrative = {
+  _photos: [],
+  _currentIndex: 0,
+  _running: false,
+  _timelines: [],
+  _config: null,
+  _scene: null,
+  _isDemo: false,
+  _activeGroups: [],
+
+  init(scene, config) {
+    this._scene = scene;
+    this._config = config;
+  },
+
+  updateConfig(config) { this._config = config; },
+
+  async start(photos, config) {
+    this._photos = photos;
+    this._config = config;
+    this._currentIndex = 0;
+    this._running = true;
+    this._timelines = [];
+    this._activeGroups = [];
+    if(photos.length === 0) return;
+    this._playPhoto(0);
+  },
+
+  stop() {
+    this._running = false;
+    this._timelines.forEach(tl => tl.kill());
+    this._timelines = [];
+    this._activeGroups.forEach(g => MemoryUniverse.PhotoEngine.destroyPhotoGroup(g));
+    this._activeGroups = [];
+    this._hideCaption();
+  },
+
+  _playPhoto(index) {
+    if(!this._running) return;
+    this._currentIndex = index % this._photos.length;
+    const photoData = this._photos[this._currentIndex];
+    const duration = photoData.duration || this._config.defaultDuration || 15;
+    const group = MemoryUniverse.PhotoEngine.createPhotoGroup(photoData);
+    this._scene.scene.add(group);
+    this._activeGroups.push(group);
+
+    // Connect glow strip animation
+    const glowTick = ({t}) => MemoryUniverse.PhotoEngine.animateGlowStrips(group, t);
+    MemoryUniverse.Bus.on('scene:tick', glowTick);
+    group._glowTick = glowTick;
+
+    this._runPhases(group, photoData, duration);
+  },
+
+  _cleanupGroup(group) {
+    if(group._glowTick) {
+      MemoryUniverse.Bus.off('scene:tick', group._glowTick);
+      group._glowTick = null;
+    }
+    const idx = this._activeGroups.indexOf(group);
+    if(idx >= 0) this._activeGroups.splice(idx, 1);
+    MemoryUniverse.PhotoEngine.destroyPhotoGroup(group);
+  },
+
+  _runPhases(group, data, duration) {
+    const self = this;
+    const tl = gsap.timeline({
+      onComplete: () => {
+        self._cleanupGroup(group);
+        const tlIdx = self._timelines.indexOf(tl);
+        if(tlIdx >= 0) self._timelines.splice(tlIdx, 1);
+        if(self._running) {
+          const nextIdx = (self._currentIndex + 1) % self._photos.length;
+          if(nextIdx === 0 && self._currentIndex === self._photos.length - 1) {
+            MemoryUniverse.Bus.emit('narrative:celebration');
+          } else {
+            self._playPhoto(nextIdx);
+          }
+        }
+      }
+    });
+    this._timelines.push(tl);
+
+    const photoMat = group._photoMat;
+
+    // Phase 1: Emergence (0-2s)
+    group.position.set(MemoryUniverse.Utils.rand(-5,5), MemoryUniverse.Utils.rand(-2,2), -65);
+    group.scale.set(0.08,0.08,0.08);
+    group.rotation.set(MemoryUniverse.Utils.rand(-0.6,0.6), MemoryUniverse.Utils.rand(-0.8,0.8), MemoryUniverse.Utils.rand(-0.3,0.3));
+
+    tl.to(group.scale, {x:0.55,y:0.55,z:0.55, duration:2, ease:'power2.out'}, 0)
+      .to(photoMat, {opacity:0.25, duration:2}, 0);
+
+    // Phase 2: Approach (2-5s)
+    tl.to(group.position, {z:-20, duration:3, ease:'power3.out'}, 2)
+      .to(group.rotation, {x:0,y:0,z:0, duration:3, ease:'power2.inOut'}, 2)
+      .to(group.scale, {x:0.9,y:0.9,z:0.9, duration:3, ease:'power2.out'}, 2)
+      .to(photoMat, {opacity:0.85, duration:2}, 2);
+
+    // Phase 3: Rotation Reveal (5-7s)
+    tl.to(group.rotation, {y:THREE.MathUtils.degToRad(-28), duration:0.4, ease:'power2.in'}, 5)
+      .to(group.rotation, {y:0, duration:1.5, ease:'power2.out'}, 5.4)
+      .to(group.position, {z:-8, duration:2, ease:'power2.inOut'}, 5)
+      .to(group.scale, {x:1,y:1,z:1, duration:2, ease:'power2.out'}, 5)
+      .to(photoMat, {opacity:1.0, duration:1}, 5)
+      .call(() => {
+        MemoryUniverse.Scene.focusSpotOn(group.position);
+        if(this._config.transitionSounds !== false) MemoryUniverse.Audio.playShimmer();
+      }, null, 5);
+
+    // Phase 4: Center Moment (7-10s) - micro float
+    tl.to(group.position, {y:'+=0.12', duration:3, yoyo:true, repeat:1, ease:'sine.inOut'}, 7);
+    tl.to(group.rotation, {y:THREE.MathUtils.degToRad(3), duration:4, yoyo:true, repeat:1, ease:'sine.inOut'}, 7);
+
+    // Phase 5: Caption (9-10.5s)
+    if(data.title || data.caption) {
+      tl.call(() => {
+        this._showCaption(data);
+        if(this._config.transitionSounds !== false) MemoryUniverse.Audio.playCaptionBlip();
+      }, null, 9);
+    }
+
+    // Phase 6: Contemplation (10.5 to duration-4s)
+    const contemplationDur = Math.max(duration - 4 - 10.5, 0.5);
+    tl.to(group.position, {y:'+=0.3', duration:contemplationDur, ease:'none'}, 10.5);
+
+    // Phase 7: Exit Dissolve (duration-4 to duration)
+    const exitStart = Math.max(duration - 3.5, 11);
+    tl.call(() => this._hideCaption(), null, exitStart - 0.5)
+      .to(photoMat, {opacity:0, duration:2.5, ease:'power3.in'}, exitStart)
+      .to(group.scale, {x:1.15,y:1.15,z:1.15, duration:2.5, ease:'power2.in'}, exitStart)
+      .call(() => {
+        MemoryUniverse.Scene.fadeSpot();
+        if(this._config.transitionSounds !== false) MemoryUniverse.Audio.playWhoosh();
+      }, null, exitStart);
+
+    // Schedule overlap: spawn next photo early
+    const overlap = this._config.transitionOverlap || 1.5;
+    const overlapTime = Math.max(duration - overlap, 10);
+    tl.call(() => {
+      if(!self._running) return;
+      const nextIdx = (self._currentIndex + 1) % self._photos.length;
+      if(!(nextIdx === 0 && self._currentIndex === self._photos.length - 1)) {
+        self._playPhoto(nextIdx);
+      }
+    }, null, overlapTime);
+  },
+
+  _showCaption(data) {
+    const el = document.getElementById('caption-overlay');
+    const titleEl = el.querySelector('.caption-title');
+    const bodyEl = el.querySelector('.caption-body');
+    titleEl.textContent = data.title || '';
+    bodyEl.textContent = data.caption || '';
+    gsap.to(el, {opacity:1, y:0, duration:0.9, ease:'power2.out'});
+    if(data.caption) gsap.to(bodyEl, {opacity:1, duration:0.6, delay:0.4});
+  },
+
+  _hideCaption() {
+    const el = document.getElementById('caption-overlay');
+    gsap.to(el, {opacity:0, y:-16, duration:0.7, ease:'power2.in',
+      onComplete: () => {
+        el.querySelector('.caption-body').style.opacity = 0;
+      }
+    });
+  }
+};
+
+// ============ AUDIO ENGINE ============
+MemoryUniverse.Audio = {
+  ctx: null, masterGain: null, analyser: null,
+  _source: null, _musicBuffer: null, _initialized: false,
+  _dataArray: null,
+
+  async init() {
+    // Defer until user gesture
+  },
+
+  _ensureContext() {
+    if(!this.ctx) {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = 0;
+      this.masterGain.connect(this.ctx.destination);
+      this.analyser = this.ctx.createAnalyser();
+      this.analyser.fftSize = 128;
+      this._dataArray = new Uint8Array(this.analyser.frequencyBinCount);
+      this.analyser.connect(this.masterGain);
+      this._initialized = true;
+    }
+    if(this.ctx.state === 'suspended') this.ctx.resume();
+  },
+
+  async loadMusic(blob) {
+    this._ensureContext();
+    try {
+      const arrayBuf = await blob.arrayBuffer();
+      this._musicBuffer = await this.ctx.decodeAudioData(arrayBuf);
+    } catch(e) {
+      console.warn('Audio decode failed:', e);
+      MemoryUniverse.Toast.show('Audio could not be loaded.', 'info');
+    }
+  },
+
+  playMusic(volume=0.7) {
+    this._ensureContext();
+    if(!this._musicBuffer) return;
+    this.stopMusic();
+    this._source = this.ctx.createBufferSource();
+    this._source.buffer = this._musicBuffer;
+    this._source.loop = true;
+    this._source.connect(this.analyser);
+    this._source.start(0);
+    // Fade in
+    this.masterGain.gain.setValueAtTime(0, this.ctx.currentTime);
+    this.masterGain.gain.linearRampToValueAtTime(volume, this.ctx.currentTime + 3);
+  },
+
+  stopMusic() {
+    if(this._source) {
+      try { this._source.stop(); } catch(e){}
+      this._source = null;
+    }
+  },
+
+  fadeOut(duration=2) {
+    if(!this.ctx || !this.masterGain) return;
+    this.masterGain.gain.linearRampToValueAtTime(0, this.ctx.currentTime + duration);
+  },
+
+  playShimmer() {
+    this._ensureContext();
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine'; osc.frequency.value = 880;
+    osc.frequency.linearRampToValueAtTime(1200, this.ctx.currentTime + 1.2);
+    gain.gain.setValueAtTime(0.1, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 1.2);
+    osc.connect(gain); gain.connect(this.masterGain);
+    osc.start(); osc.stop(this.ctx.currentTime + 1.3);
+  },
+
+  playCaptionBlip() {
+    this._ensureContext();
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine'; osc.frequency.value = 1200;
+    gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.08);
+    osc.connect(gain); gain.connect(this.masterGain);
+    osc.start(); osc.stop(this.ctx.currentTime + 0.1);
+  },
+
+  playWhoosh() {
+    this._ensureContext();
+    const bufSize = this.ctx.sampleRate * 1.8;
+    const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for(let i=0;i<bufSize;i++) data[i] = (Math.random()*2-1);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass'; filter.frequency.value = 400; filter.Q.value = 0.5;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 1.8);
+    src.connect(filter); filter.connect(gain); gain.connect(this.masterGain);
+    src.start(); src.stop(this.ctx.currentTime + 1.9);
+  },
+
+  getBassLevel() {
+    if(!this.analyser || !this._dataArray) return 0;
+    this.analyser.getByteFrequencyData(this._dataArray);
+    const bass = this._dataArray.slice(0,4).reduce((a,b)=>a+b,0)/4/255;
+    return bass;
+  },
+
+  destroy() {
+    this.stopMusic();
+    if(this.ctx) { this.ctx.close(); this.ctx = null; }
+  }
+};
+
+// ============ CELEBRATION ENGINE ============
+MemoryUniverse.Celebration = {
+  _scene: null, _config: null, _particles: null,
+  _running: false,
+
+  init(scene, config) {
+    this._scene = scene;
+    this._config = config;
+  },
+
+  updateConfig(config) { this._config = config; },
+
+  fire() {
+    if(this._running) return;
+    this._running = true;
+    const cfg = this._config;
+
+    // Update text
+    document.getElementById('cel-primary').textContent = cfg.celebrationPrimary || 'Congratulations Dad';
+    document.getElementById('cel-secondary').textContent = cfg.celebrationSecondary || 'From IP to ASP';
+    document.getElementById('cel-tertiary').textContent = cfg.celebrationTertiary || 'With love and pride — your family';
+
+    const tl = gsap.timeline({
+      onComplete: () => {
+        this._running = false;
+        this._cleanupParticles();
+        // Loop back
+        MemoryUniverse.Bus.emit('celebration:done');
+      }
+    });
+
+    // Step 1: Sacred Pause (0-1.2s)
+    tl.to({}, {duration:1.2});
+
+    // Step 2: Gold Storm (1.2-4s)
+    tl.call(() => this._spawnGoldParticles(), null, 1.2);
+
+    // Step 3: Primary Text (3.5-6.5s)
+    tl.to('#cel-primary', {
+      opacity:1, y:0, duration:1.3, ease:'power3.out'
+    }, 3.5);
+
+    // Step 4: Secondary Text (5.5-7.5s)
+    tl.to('#cel-secondary', {
+      opacity:1, y:0, duration:1, ease:'power2.out'
+    }, 5.5);
+
+    // Step 5: Tertiary Text (7-8.5s)
+    tl.to('#cel-tertiary', {
+      opacity:1, y:0, duration:0.9, ease:'power2.out'
+    }, 7);
+
+    // Step 6: Hold (8.5-14s)
+    const holdEnd = cfg.celebrationDuration || 15;
+    tl.to({}, {duration: holdEnd - 8.5}, 8.5);
+
+    // Step 7: Dissolution (14-17s)
+    const dissStart = holdEnd - 3;
+    tl.to('#cel-primary', {opacity:0, y:-20, duration:0.8}, dissStart)
+      .to('#cel-secondary', {opacity:0, y:-20, duration:0.8}, dissStart+0.3)
+      .to('#cel-tertiary', {opacity:0, y:-20, duration:0.8}, dissStart+0.6)
+      .call(() => this._fadeGoldParticles(), null, dissStart);
+
+    // Step 8: Loop return
+    tl.call(() => {}, null, holdEnd);
+  },
+
+  _spawnGoldParticles() {
+    const count = 3000;
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(count*3);
+    const cols = new Float32Array(count*3);
+    const vels = [];
+    const palette = [
+      new THREE.Color('#fbbf24'), new THREE.Color('#f8d070'), new THREE.Color('#fffacd')
+    ];
+    for(let i=0;i<count;i++){
+      pos[i*3]=0; pos[i*3+1]=0; pos[i*3+2]=-5;
+      const c = palette[Math.floor(Math.random()*3)];
+      cols[i*3]=c.r; cols[i*3+1]=c.g; cols[i*3+2]=c.b;
+      vels.push({
+        x:(Math.random()-0.5)*0.4,
+        y:Math.random()*0.5+0.2,
+        z:(Math.random()-0.5)*0.3
+      });
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+    geo.setAttribute('color', new THREE.BufferAttribute(cols,3));
+    const mat = new THREE.PointsMaterial({
+      size:0.08, vertexColors:true, transparent:true, opacity:1,
+      blending:THREE.AdditiveBlending, depthWrite:false
+    });
+    this._particles = new THREE.Points(geo, mat);
+    this._particles._vels = vels;
+    this._particles._born = performance.now();
+    this._scene.scene.add(this._particles);
+
+    // Animate in scene tick
+    this._tickHandler = ({t}) => this._updateGoldParticles();
+    MemoryUniverse.Bus.on('scene:tick', this._tickHandler);
+  },
+
+  _updateGoldParticles() {
+    if(!this._particles) return;
+    const pos = this._particles.geometry.attributes.position.array;
+    const vels = this._particles._vels;
+    const age = (performance.now() - this._particles._born)/1000;
+    const gravity = -0.15;
+    for(let i=0;i<vels.length;i++){
+      vels[i].y += gravity*0.016;
+      pos[i*3] += vels[i].x;
+      pos[i*3+1] += vels[i].y;
+      pos[i*3+2] += vels[i].z;
+    }
+    this._particles.geometry.attributes.position.needsUpdate = true;
+    this._particles.material.opacity = Math.max(0, 1 - age/8);
+  },
+
+  _fadeGoldParticles() {
+    if(!this._particles) return;
+    gsap.to(this._particles.material, {opacity:0, duration:2});
+  },
+
+  _cleanupParticles() {
+    if(this._particles) {
+      this._scene.scene.remove(this._particles);
+      this._particles.geometry.dispose();
+      this._particles.material.dispose();
+      this._particles = null;
+    }
+    if(this._tickHandler) {
+      MemoryUniverse.Bus.off('scene:tick', this._tickHandler);
+      this._tickHandler = null;
+    }
+    // Reset text
+    ['#cel-primary','#cel-secondary','#cel-tertiary'].forEach(sel => {
+      const el = document.querySelector(sel);
+      el.style.opacity = 0; el.style.transform = 'translateY(35px)';
+    });
+  }
+};
+
+// ============ CONTROL STUDIO ============
+MemoryUniverse.Studio = {
+  _photos: [],
+  _config: null,
+  _dragCard: null,
+  _saveTimeout: null,
+
+  async init() {
+    this._config = await MemoryUniverse.Storage.getConfig();
+    this._photos = await MemoryUniverse.Storage.getPhotos();
+    this._renderGrid();
+    this._renderTimeline();
+    this._setupUpload();
+    this._syncSettings();
+  },
+
+  _setupUpload() {
+    const zone = document.getElementById('upload-zone');
+    const input = document.getElementById('photo-input');
+
+    zone.addEventListener('click', () => input.click());
+    zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('dragover'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+    zone.addEventListener('drop', e => {
+      e.preventDefault(); zone.classList.remove('dragover');
+      this.handleFiles(e.dataTransfer.files);
+    });
+    input.addEventListener('change', () => {
+      if(input.files.length) this.handleFiles(input.files);
+      input.value = '';
+    });
+
+    // Audio upload
+    const audioDrop = document.getElementById('audio-drop');
+    audioDrop.addEventListener('dragover', e => { e.preventDefault(); audioDrop.style.borderColor='var(--accent-purple)'; });
+    audioDrop.addEventListener('dragleave', () => { audioDrop.style.borderColor=''; });
+    audioDrop.addEventListener('drop', e => {
+      e.preventDefault(); audioDrop.style.borderColor='';
+      this.handleAudioUpload(e.dataTransfer.files);
+    });
+  },
+
+  async handleFiles(files) {
+    const errors = document.getElementById('upload-errors');
+    errors.innerHTML = '';
+    const validTypes = ['image/jpeg','image/png','image/webp'];
+    const maxSize = 10*1024*1024;
+    const photos = await MemoryUniverse.Storage.getPhotos();
+    let order = photos.length;
+
+    for(const file of files) {
+      if(!validTypes.includes(file.type)) {
+        errors.innerHTML += `<p>${file.name}: Only JPEG, PNG, and WebP are supported</p>`;
+        continue;
+      }
+      if(file.size > maxSize) {
+        errors.innerHTML += `<p>${file.name}: File too large — max 10MB</p>`;
+        continue;
+      }
+      try {
+        const resized = await MemoryUniverse.Utils.resizeImage(file);
+        const dominantHex = await MemoryUniverse.Utils.getDominantColor(resized);
+        const photo = {
+          id: MemoryUniverse.Utils.uuid(),
+          order: order++,
+          blob: resized,
+          title: '',
+          caption: '',
+          altText: '',
+          duration: this._config.defaultDuration || 15,
+          dominantHex,
+          addedAt: Date.now(),
+          updatedAt: Date.now()
+        };
+        await MemoryUniverse.Storage.savePhoto(photo);
+        MemoryUniverse.Toast.show(`Added: ${file.name}`, 'success');
+      } catch(e) {
+        errors.innerHTML += `<p>${file.name}: Processing failed</p>`;
+      }
+    }
+    this._photos = await MemoryUniverse.Storage.getPhotos();
+    this._renderGrid();
+    this._renderTimeline();
+  },
+
+  async handleAudioUpload(files) {
+    if(!files || !files.length) return;
+    const file = files[0];
+    try {
+      await MemoryUniverse.Storage.saveAudio({ blob: file, name: file.name });
+      await MemoryUniverse.Audio.loadMusic(file);
+      MemoryUniverse.Toast.show('Music loaded: ' + file.name, 'success');
+      this._drawWaveform(file);
+    } catch(e) {
+      MemoryUniverse.Toast.show('Audio could not be loaded.', 'error');
+    }
+  },
+
+  async _drawWaveform(blob) {
+    const canvas = document.getElementById('waveform-canvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = canvas.offsetWidth * 2;
+    canvas.height = 96;
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const arrayBuf = await blob.arrayBuffer();
+    const audioBuf = await audioCtx.decodeAudioData(arrayBuf);
+    audioCtx.close();
+    const data = audioBuf.getChannelData(0);
+    const step = Math.ceil(data.length / canvas.width);
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.strokeStyle = 'rgba(192,132,252,0.6)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for(let i=0;i<canvas.width;i++){
+      let min=1, max=-1;
+      for(let j=0;j<step;j++){
+        const val = data[i*step+j] || 0;
+        if(val<min) min=val; if(val>max) max=val;
+      }
+      ctx.moveTo(i, (1+min)*canvas.height/2);
+      ctx.lineTo(i, (1+max)*canvas.height/2);
+    }
+    ctx.stroke();
+  },
+
+  _renderGrid() {
+    const grid = document.getElementById('photo-grid');
+    grid.innerHTML = '';
+    this._photos.forEach((p,i) => {
+      const card = document.createElement('div');
+      card.className = 'photo-card';
+      card.draggable = true;
+      card.dataset.id = p.id;
+      card.dataset.index = i;
+      const url = URL.createObjectURL(p.blob);
+      card.innerHTML = `
+        <div class="card-header">
+          <span class="drag-handle" title="Drag to reorder">⠿</span>
+          <button class="delete-btn" data-id="${p.id}" title="Delete">🗑</button>
+        </div>
+        <div class="card-thumb"><img src="${url}" alt="${p.title||'Photo'}"></div>
+        <div class="field-group">
+          <label>Title</label>
+          <input type="text" maxlength="60" placeholder="e.g. The Proudest Morning" value="${(p.title||'').replace(/"/g,'&quot;')}" data-id="${p.id}" data-field="title">
+        </div>
+        <div class="field-group">
+          <label>Caption</label>
+          <textarea maxlength="200" rows="2" placeholder="What this moment means..." data-id="${p.id}" data-field="caption">${p.caption||''}</textarea>
+        </div>
+        <div class="duration-row">
+          <label>Duration</label>
+          <input type="range" min="8" max="30" step="1" value="${p.duration||15}" data-id="${p.id}" data-field="duration">
+          <span class="dur-val">${p.duration||15}s</span>
+        </div>
+        <button class="preview-btn" data-id="${p.id}">Preview this memory</button>
+      `;
+      // Event listeners
+      card.querySelectorAll('input[data-field], textarea[data-field]').forEach(el => {
+        el.addEventListener('input', MemoryUniverse.Utils.debounce(async () => {
+          const photo = this._photos.find(pp=>pp.id===el.dataset.id);
+          if(!photo) return;
+          photo[el.dataset.field] = el.dataset.field==='duration' ? +el.value : el.value;
+          photo.updatedAt = Date.now();
+          await MemoryUniverse.Storage.savePhoto(photo);
+          if(el.dataset.field==='duration') {
+            el.nextElementSibling.textContent = el.value+'s';
+            this._renderTimeline();
+          }
+          this._showSaved();
+        }, 400));
+      });
+      card.querySelector('.delete-btn').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        if(btn.dataset.confirm) {
+          await MemoryUniverse.Storage.deletePhoto(btn.dataset.id);
+          this._photos = await MemoryUniverse.Storage.getPhotos();
+          this._renderGrid(); this._renderTimeline();
+          MemoryUniverse.Toast.show('Photo removed', 'info');
+        } else {
+          btn.dataset.confirm = '1';
+          btn.textContent = 'Click again';
+          btn.style.color = '#f87171';
+          setTimeout(() => { delete btn.dataset.confirm; btn.textContent='🗑'; btn.style.color=''; }, 3000);
+        }
+      });
+
+      // Drag reorder
+      card.addEventListener('dragstart', e => {
+        this._dragCard = card;
+        card.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+      });
+      card.addEventListener('dragend', () => {
+        card.classList.remove('dragging');
+        this._dragCard = null;
+      });
+      card.addEventListener('dragover', e => {
+        e.preventDefault();
+        if(this._dragCard && this._dragCard !== card) {
+          const rect = card.getBoundingClientRect();
+          const mid = rect.top + rect.height/2;
+          if(e.clientY < mid) card.parentNode.insertBefore(this._dragCard, card);
+          else card.parentNode.insertBefore(this._dragCard, card.nextSibling);
+        }
+      });
+      card.addEventListener('drop', async e => {
+        e.preventDefault();
+        // Update order
+        const cards = grid.querySelectorAll('.photo-card');
+        for(let i=0;i<cards.length;i++){
+          const photo = this._photos.find(p=>p.id===cards[i].dataset.id);
+          if(photo) { photo.order = i; await MemoryUniverse.Storage.savePhoto(photo); }
+        }
+        this._photos = await MemoryUniverse.Storage.getPhotos();
+        this._renderTimeline();
+        this._showSaved();
+      });
+
+      grid.appendChild(card);
+      URL.revokeObjectURL(url);
+    });
+  },
+
+  _renderTimeline() {
+    const track = document.getElementById('timeline-track');
+    track.innerHTML = '';
+    let total = 0;
+    this._photos.forEach(p => {
+      const dur = p.duration || 15;
+      total += dur;
+      const seg = document.createElement('div');
+      seg.className = 'timeline-segment';
+      seg.style.flex = dur;
+      seg.style.background = p.dominantHex || '#c084fc';
+      seg.title = `${p.title || 'Untitled'} — ${dur}s`;
+      track.appendChild(seg);
+    });
+    const mins = Math.floor(total/60);
+    const secs = total%60;
+    document.getElementById('total-duration').textContent = `⏱ ${mins}m ${secs}s total`;
+  },
+
+  _syncSettings() {
+    const c = this._config;
+    const set = (id,v) => { const el=document.getElementById(id); if(el) el.value=v; };
+    const setCheck = (id,v) => { const el=document.getElementById(id); if(el) el.checked=v; };
+    set('set-bloom', (c.bloomIntensity||0.85)*100);
+    set('set-glow-color', c.frameGlowColor||'#c084fc');
+    set('set-nebula-a', c.nebulaColorA||'#1a0533');
+    set('set-nebula-b', c.nebulaColorB||'#0a1a2e');
+    set('set-cel-dur', c.celebrationDuration||15);
+    set('set-default-dur', c.defaultDuration||15);
+    set('set-overlap', (c.transitionOverlap||1.5)*10);
+    set('set-volume', (c.audioVolume||0.7)*100);
+    setCheck('set-grain', c.filmGrain!==false);
+    setCheck('set-trans-snd', c.transitionSounds!==false);
+    // Value labels
+    const setVal = (id,v) => { const el=document.getElementById(id); if(el) el.textContent=v; };
+    setVal('val-bloom', (c.bloomIntensity||0.85).toFixed(2));
+    setVal('val-cel-dur', c.celebrationDuration||15);
+    setVal('val-default-dur', c.defaultDuration||15);
+    setVal('val-overlap', (c.transitionOverlap||1.5).toFixed(1));
+    setVal('val-volume', Math.round((c.audioVolume||0.7)*100)+'%');
+  },
+
+  async updateSetting(key, value) {
+    this._config[key] = value;
+    // Update value labels
+    const labels = {
+      bloomIntensity: () => document.getElementById('val-bloom').textContent = value.toFixed(2),
+      celebrationDuration: () => document.getElementById('val-cel-dur').textContent = value,
+      defaultDuration: () => document.getElementById('val-default-dur').textContent = value,
+      transitionOverlap: () => document.getElementById('val-overlap').textContent = value.toFixed(1),
+      audioVolume: () => document.getElementById('val-volume').textContent = Math.round(value*100)+'%'
+    };
+    if(labels[key]) labels[key]();
+
+    this._debouncedSave();
+    MemoryUniverse.Bus.emit('config:update', this._config);
+  },
+
+  async setParticleDensity(val) {
+    document.querySelectorAll('#seg-particles button').forEach(b => b.classList.remove('active'));
+    event.target.classList.add('active');
+    this.updateSetting('particleDensity', val);
+  },
+
+  async setConfetti(val) {
+    document.querySelectorAll('#seg-confetti button').forEach(b => b.classList.remove('active'));
+    event.target.classList.add('active');
+    this.updateSetting('confettiTheme', val);
+  },
+
+  _debouncedSave: MemoryUniverse.Utils.debounce(async function() {
+    await MemoryUniverse.Storage.saveConfig(MemoryUniverse.Studio._config);
+    MemoryUniverse.Studio._showSaved();
+  }, 400),
+
+  _showSaved() {
+    const badge = document.getElementById('saved-badge');
+    badge.classList.add('show');
+    setTimeout(() => badge.classList.remove('show'), 2000);
+  },
+
+  toggleSettings() {
+    const panel = document.getElementById('settings-panel');
+    panel.classList.toggle('open');
+    document.getElementById('audio-panel').classList.remove('open');
+  },
+
+  toggleAudio() {
+    const panel = document.getElementById('audio-panel');
+    panel.classList.toggle('open');
+    document.getElementById('settings-panel').classList.remove('open');
+  },
+
+  previewAll() {
+    MemoryUniverse.App.switchMode('VIEWER');
+  },
+
+  stopPreview() {
+    MemoryUniverse.Narrative.stop();
+  },
+
+  destroy() {
+    // Cleanup URLs
+  }
+};
+
+// ============ DEMO MODE ============
+MemoryUniverse.Demo = {
+  _demoPhotos: null,
+
+  generatePlaceholders() {
+    if(this._demoPhotos) return this._demoPhotos;
+    const demos = [
+      { emoji:'\ud83d\udc6e', bgColor:'#1a0533', title:'The Journey Begins', caption:'Every great achievement starts with a single step forward.' },
+      { emoji:'\u2b50', bgColor:'#0a1a40', title:'Years of Dedication', caption:'Strength, integrity, and service \u2014 every single day.' },
+      { emoji:'\ud83c\udf96\ufe0f', bgColor:'#2a1200', title:'A Moment of Pride', caption:'This moment belongs to every sacrifice and every early morning.' }
+    ];
+    this._demoPhotos = demos.map((d, i) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 960; canvas.height = 640;
+      const ctx = canvas.getContext('2d');
+      // Gradient background
+      const grd = ctx.createRadialGradient(480,320,50,480,320,400);
+      grd.addColorStop(0, this._lighten(d.bgColor, 30));
+      grd.addColorStop(1, d.bgColor);
+      ctx.fillStyle = grd;
+      ctx.fillRect(0,0,960,640);
+      // Emoji
+      ctx.font = '120px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(d.emoji, 480, 280);
+      // Label
+      ctx.font = '300 32px Inter, sans-serif'; ctx.fillStyle='rgba(255,255,255,0.7)';
+      ctx.fillText(d.title, 480, 420);
+
+      // Convert canvas to blob synchronously via data URL
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+      const byteStr = atob(dataUrl.split(',')[1]);
+      const arr = new Uint8Array(byteStr.length);
+      for(let j=0;j<byteStr.length;j++) arr[j] = byteStr.charCodeAt(j);
+      const blob = new Blob([arr], {type:'image/jpeg'});
+
+      return {
+        id: 'demo-'+i,
+        order: i,
+        blob: blob,
+        title: d.title,
+        caption: d.caption,
+        altText: d.title,
+        duration: 15,
+        dominantHex: d.bgColor,
+        addedAt: Date.now(),
+        updatedAt: Date.now(),
+        _isDemo: true
+      };
+    });
+    return this._demoPhotos;
+  },
+
+  _lighten(hex, pct) {
+    let r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
+    r = Math.min(255, r + Math.round(r * pct / 100));
+    g = Math.min(255, g + Math.round(g * pct / 100));
+    b = Math.min(255, b + Math.round(b * pct / 100));
+    return '#'+[r,g,b].map(x=>x.toString(16).padStart(2,'0')).join('');
+  }
+};
+
+// ============ APP CONTROLLER ============
+MemoryUniverse.App = {
+  _mode: null,
+  _config: null,
+  _photos: null,
+
+  async init() {
+    // Check WebGL
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+    if(!gl) {
+      document.getElementById('webgl-fallback').style.display = 'flex';
+      return;
+    }
+
+    await MemoryUniverse.Storage.init();
+    this._config = await MemoryUniverse.Storage.getConfig();
+    this._photos = await MemoryUniverse.Storage.getPhotos();
+
+    // Init audio (deferred)
+    MemoryUniverse.Audio.init();
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', e => {
+      if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA') return;
+      if(e.key==='v'||e.key==='V') this.switchMode('VIEWER');
+      if(e.key==='s'||e.key==='S'||e.key==='Escape') this.switchMode('STUDIO');
+    });
+
+    // Config update handler
+    MemoryUniverse.Bus.on('config:update', cfg => {
+      this._config = cfg;
+      if(MemoryUniverse.Scene.scene) MemoryUniverse.Scene.updateConfig(cfg);
+      if(MemoryUniverse.Narrative._running) MemoryUniverse.Narrative.updateConfig(cfg);
+      if(MemoryUniverse.PhotoEngine.init) MemoryUniverse.PhotoEngine.updateConfig(cfg);
+      if(MemoryUniverse.Celebration.init) MemoryUniverse.Celebration.updateConfig(cfg);
+    });
+
+    // Celebration handler
+    MemoryUniverse.Bus.on('narrative:celebration', () => {
+      MemoryUniverse.Celebration.fire();
+    });
+
+    // Celebration done -> loop
+    MemoryUniverse.Bus.on('celebration:done', () => {
+      if(this._photos.length > 0) {
+        MemoryUniverse.Narrative.start(this._photos, this._config);
+      } else {
+        // Demo mode loop
+        const demoPhotos = MemoryUniverse.Demo.generatePlaceholders();
+        MemoryUniverse.Narrative.start(demoPhotos, this._config);
+      }
+    });
+
+    // Load audio if exists
+    const audioData = await MemoryUniverse.Storage.getAudio();
+    if(audioData && audioData.blob) {
+      await MemoryUniverse.Audio.loadMusic(audioData.blob);
+    }
+
+    // Decide initial mode
+    if(this._photos.length === 0) {
+      this.switchMode('STUDIO');
+    } else {
+      this.switchMode('VIEWER');
+    }
+  },
+
+  async switchMode(mode) {
+    if(this._mode === mode) return;
+    const overlay = document.getElementById('mode-overlay');
+    overlay.classList.add('active');
+
+    await new Promise(r => setTimeout(r, 600));
+
+    // Destroy current mode
+    if(this._mode === 'VIEWER') {
+      MemoryUniverse.Narrative.stop();
+      MemoryUniverse.Particles.destroy();
+      MemoryUniverse.Scene.destroy();
+      document.getElementById('viewer-container').style.display = 'none';
+      document.getElementById('celebration-overlay').style.display = 'none';
+      document.getElementById('studio-btn').style.display = 'none';
+      document.getElementById('demo-banner').style.display = 'none';
+      document.getElementById('empty-viewer').style.display = 'none';
+      MemoryUniverse.Audio.fadeOut();
+    } else if(this._mode === 'STUDIO') {
+      document.getElementById('studio-container').style.display = 'none';
+    }
+
+    this._mode = mode;
+
+    if(mode === 'VIEWER') {
+      this._photos = await MemoryUniverse.Storage.getPhotos();
+      this._config = await MemoryUniverse.Storage.getConfig();
+      document.getElementById('viewer-container').style.display = 'block';
+
+      MemoryUniverse.Scene.init(document.getElementById('viewer-container'), this._config);
+      MemoryUniverse.Particles.init(MemoryUniverse.Scene.scene, this._config);
+      MemoryUniverse.PhotoEngine.init(this._config);
+      MemoryUniverse.Narrative.init(MemoryUniverse.Scene, this._config);
+      MemoryUniverse.Celebration.init(MemoryUniverse.Scene, this._config);
+
+      document.getElementById('celebration-overlay').style.display = 'flex';
+      document.getElementById('studio-btn').style.display = 'block';
+      // Reset celebration text
+      ['#cel-primary','#cel-secondary','#cel-tertiary'].forEach(sel => {
+        const el = document.querySelector(sel);
+        el.style.opacity = 0; el.style.transform = 'translateY(35px)';
+      });
+
+      if(this._photos.length === 0) {
+        // Demo mode: generate placeholder photos
+        const demoPhotos = MemoryUniverse.Demo.generatePlaceholders();
+        document.getElementById('demo-banner').style.display = 'block';
+        MemoryUniverse.Narrative.start(demoPhotos, this._config);
+      } else {
+        MemoryUniverse.Narrative.start(this._photos, this._config);
+        MemoryUniverse.Audio.playMusic(this._config.audioVolume || 0.7);
+      }
+    } else if(mode === 'STUDIO') {
+      document.getElementById('studio-container').style.display = 'block';
+      await MemoryUniverse.Studio.init();
+    }
+
+    // Fade in
+    setTimeout(() => overlay.classList.remove('active'), 50);
+  }
+};
+
+// ============ BOOT (ES Module loading for Three.js r160) ============
+</script>
+<script type="module">
+import * as THREE_NS from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { VignetteShader } from 'three/addons/shaders/VignetteShader.js';
+
+// Create mutable proxy wrapper around THREE namespace
+const _addons = {};
+const THREE = new Proxy(THREE_NS, {
+  get(target, prop) {
+    if(prop in _addons) return _addons[prop];
+    return Reflect.get(target, prop);
+  },
+  set(target, prop, value) {
+    _addons[prop] = value;
+    return true;
+  },
+  has(target, prop) {
+    return prop in _addons || prop in target;
+  }
+});
+window.THREE = THREE;
+THREE.EffectComposer = EffectComposer;
+THREE.RenderPass = RenderPass;
+THREE.UnrealBloomPass = UnrealBloomPass;
+THREE.ShaderPass = ShaderPass;
+THREE.VignetteShader = VignetteShader;
+
+// Film shader (custom replacement for removed FilmShader)
+THREE.FilmShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    time: { value: 0.0 },
+    nIntensity: { value: 0.12 },
+    sIntensity: { value: 0.0 },
+    sCount: { value: 0.0 },
+    grayscale: { value: 0 }
+  },
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform float time; uniform float nIntensity; uniform float sIntensity; uniform float sCount;
+    varying vec2 vUv;
+    float rand(vec2 co){ return fract(sin(dot(co,vec2(12.9898,78.233)))*43758.5453); }
+    void main(){
+      vec4 c = texture2D(tDiffuse, vUv);
+      float noise = (rand(vUv+fract(time))-0.5)*nIntensity;
+      c.rgb += noise;
+      gl_FragColor = c;
+    }
+  `
+};
+
+MemoryUniverse.App.init();
+</script>
+</body>
+</html>
